@@ -1,0 +1,46 @@
+
+name: Apache Deploy
+
+# Only run when files in public-html/ change
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'public-html/**'
+      - '.github/workflows/apache-deploy.yaml'
+
+# Cancel in-progress runs when new push arrives
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    
+    # Optional: require approval for production deployments
+    environment: production
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Validate before deploying
+      - name: Validate HTML structure
+        run: |
+          for file in public-html/*.html; do
+            [ -f "$file" ] || continue
+            grep -q "<!DOCTYPE html>" "$file" || { echo "Missing DOCTYPE in $file"; exit 1; }
+          done
+
+      - name: Deploy to Apache
+        run: |
+          sudo cp -r public-html/* /var/www/html/
+          sudo chown -R www-data:www-data /var/www/html
+          sudo systemctl restart apache2
+
+      - name: Verify deployment
+        run: |
+          curl -s -o /dev/null -w "%{http_code}" http://localhost | grep -q "200" && echo "Site is live"
